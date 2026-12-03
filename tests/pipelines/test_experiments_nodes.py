@@ -69,6 +69,9 @@ def test_baseline_experiment_returns_full_row_and_package(experiments_params, to
     assert metadata["model_format"] == "joblib"
     assert metadata["fingerprint"] == "test-fingerprint"
     assert metadata["experiment"] == "baseline_logreg"
+    assert metadata["params"]["model"] == "LogisticRegression"
+    assert metadata["params"]["model_params"]["random_state"] == 42
+    assert "C" in metadata["params"]["model_params"]
 
 
 def test_autogluon_experiment_with_tiny_config(experiments_params, toy_data) -> None:
@@ -114,3 +117,21 @@ def test_default_pipeline_has_no_experiments() -> None:
     assert not any("experiment" in name for name in default_nodes)
     assert default_nodes < experiment_nodes
     assert "baseline_experiment_node" in experiment_nodes
+
+
+def test_final_estimator_params_reads_classifier_from_pipeline() -> None:
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    pipeline = Pipeline(
+        steps=[
+            ("scaler", StandardScaler()),
+            ("classifier", LogisticRegression(random_state=42, max_iter=1000)),
+        ],
+    )
+
+    name, params = nodes._final_estimator_params(pipeline)
+
+    assert name == "LogisticRegression"
+    assert params["max_iter"] == 1000
+    assert params["random_state"] == 42
