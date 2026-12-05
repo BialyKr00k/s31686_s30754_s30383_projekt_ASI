@@ -13,7 +13,10 @@ from pathlib import Path
 from typing import Any
 
 import joblib
+import numpy as np
 import pandas as pandas
+
+from asi_project.data import label_text
 
 
 def git_sha() -> str:
@@ -188,6 +191,36 @@ def predict_from_package(
         raise ValueError(f"Brak wymaganych cech: {missing}")
 
     return model.predict(rows.loc[:, features])
+
+
+def positive_class_proba(model: Any, rows: pandas.DataFrame) -> np.ndarray:
+    """P(klasa 1). AutoGluon zwraca tabelę, sklearn tablicę."""
+    raw = model.predict_proba(rows)
+    if isinstance(raw, pandas.DataFrame):
+        classes, values = list(raw.columns), raw.to_numpy(dtype=float)
+    else:
+        classes, values = list(getattr(model, "classes_", [0, 1])), np.asarray(raw, dtype=float)
+    if values.shape != (len(rows), 2):
+        raise ValueError(f"predict_proba ma kształt {values.shape}, oczekiwano {(len(rows), 2)}.")
+    if not np.allclose(values.sum(axis=1), 1.0) or ((values < 0) | (values > 1)).any():
+        raise ValueError("predict_proba: wartości spoza [0, 1] albo wiersze nie sumują się do 1.")
+    labels = [label_text(name) for name in classes]
+    if "1" not in labels:
+        raise ValueError(f"predict_proba: brak kolumny klasy pozytywnej 1 (klasy: {labels}).")
+    return values[:, labels.index("1")]
+
+
+def predict_with_proba(
+    model: Any,
+    rows: pandas.DataFrame,
+    features: list[str] | tuple[str, ...],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Etykiety i P(klasa 1)."""
+    missing = [name for name in features if name not in rows.columns]
+    if missing:
+        raise ValueError(f"Brak wymaganych cech: {missing}")
+    X = rows.loc[:, list(features)]
+    return np.asarray(model.predict(X)), positive_class_proba(model, X)
 
 
 # Proste aliasy dla innych modułów i przyszłego API.
