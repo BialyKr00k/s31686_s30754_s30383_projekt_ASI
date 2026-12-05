@@ -187,6 +187,17 @@ def _evaluate_package_and_log(
 # --- nody ---------------------------------------------------------------------------------------
 
 
+def _final_estimator_params(model: Any) -> tuple[str, dict[str, Any]]:
+    """Zwraca (nazwa klasy, rzeczywiste hiperparametry) modelu końcowego.
+
+    Baseline to sklearn Pipeline: preprocessing + classifier. Interesuje nas
+    ostatni krok, czyli sam klasyfikator. Parametry odczytujemy z obiektu,
+    a nie wpisujemy ręcznie, więc zawsze odpowiadają temu, co faktycznie trenowano.
+    """
+    estimator = model.steps[-1][1] if hasattr(model, "steps") else model
+    return type(estimator).__name__, dict(estimator.get_params(deep=False))
+
+
 def run_baseline_experiment(
     model: Any,
     X_test: pd.DataFrame,
@@ -197,15 +208,18 @@ def run_baseline_experiment(
     """Loguje baseline z poprzednich sprintów (LogisticRegression) jako pierwszy run W&B.
 
     Model nie jest trenowany ponownie ani zmieniany — bierzemy dokładnie ten,
-    który wytrenował pipeline data_science.
+    który wytrenował pipeline data_science. Do konfiguracji runu trafiają
+    rzeczywiste hiperparametry klasyfikatora odczytane z wytrenowanego modelu.
     """
+    model_name, model_params = _final_estimator_params(model)
     return _evaluate_package_and_log(
         run_name="baseline_logreg",
         model=model,
         X_test=X_test,
         y_test=y_test,
         run_params={
-            "model": "LogisticRegression",
+            "model": model_name,
+            "model_params": model_params,
             "test_size": float(split["test_size"]),
             "random_state": int(split["random_state"]),
         },
