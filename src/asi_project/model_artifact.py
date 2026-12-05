@@ -20,7 +20,7 @@ import yaml
 
 from asi_project.config import find_repo_root, load_project_config
 from asi_project.data import label_text, normalize_column_names, normalize_input
-from asi_project.model_package import load_model_package
+from asi_project.model_package import load_model_package, positive_class_proba
 
 ARTIFACT_NAME = "iranian-churn-model"
 ARTIFACT_TYPE = "model"
@@ -96,25 +96,6 @@ def smoke_rows(n_rows: int = 5) -> pd.DataFrame:
     return rows.head(n_rows).reset_index(drop=True)
 
 
-def _positive_proba(model: Any, X: pd.DataFrame) -> tuple[np.ndarray | None, list[str]]:
-    """Prawdopodobieństwo klasy pozytywnej (1) i lista problemów ze schematem ``predict_proba``."""
-    raw = model.predict_proba(X)
-    if isinstance(raw, pd.DataFrame):  # AutoGluon: kolumny to klasy
-        classes, values = list(raw.columns), raw.to_numpy(dtype=float)
-    else:  # sklearn: kolejność kolumn jak w model.classes_
-        classes, values = list(getattr(model, "classes_", [0, 1])), np.asarray(raw, dtype=float)
-    if values.shape != (len(X), 2):
-        return None, [f"predict_proba ma kształt {values.shape}, oczekiwano {(len(X), 2)}."]
-    problems = []
-    if not np.allclose(values.sum(axis=1), 1.0) or ((values < 0) | (values > 1)).any():
-        problems.append("predict_proba: wartości spoza [0, 1] albo wiersze nie sumują się do 1.")
-    labels = [label_text(name) for name in classes]
-    if "1" not in labels:
-        problems.append(f"predict_proba: brak kolumny klasy pozytywnej 1 (klasy: {labels}).")
-        return None, problems
-    return values[:, labels.index("1")], problems
-
-
 def smoke_check(
     package_dir: str | Path,
     rows: pd.DataFrame,
@@ -141,8 +122,10 @@ def smoke_check(
     labels = {label_text(value) for value in predictions}
     if not labels <= ALLOWED_LABELS:
         problems.append(f"Predykcje spoza klas 0/1: {sorted(map(str, labels))}.")
-    proba, proba_problems = _positive_proba(model, X)
-    problems.extend(proba_problems)
+    try:
+        proba = positive_class_proba(model, X)
+    except ValueError as error:
+        problems.append(str(error))
     if problems:
         raise SmokeError("\n".join(problems))
 
