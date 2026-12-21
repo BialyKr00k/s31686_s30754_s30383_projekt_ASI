@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from asi_project.api.settings import ApiSettings
+from asi_project.api.sql_repository import SqlRepository
 
 
 @dataclass(frozen=True)
@@ -32,5 +33,4 @@ class DisabledRepository:
 def build_repository(settings: ApiSettings) -> PredictionRepository:
     if settings.persistence_mode == "disabled":
         return DisabledRepository()
-    # TODO PR s4/persistence: repozytorium SQL
-    raise NotImplementedError("PERSISTENCE_MODE=sql nie jest jeszcze gotowe.")
+    return SqlRepository(settings.database_url)
