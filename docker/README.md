@@ -32,3 +32,29 @@ wynik. **Pełny trening i pobieranie W&B nie są częścią smoke testu API.**
 
 Obraz musi umieć wczytać wybrany model ze Sprintu 3, dlatego wersje bibliotek
 modelowych muszą być zgodne z pakietem modelu; sam `preflight-s4.txt` nie wystarczy.
+
+
+## Sprint 4 — jak uruchamiamy kontener API
+
+Przed budowaniem pobierz pakiet modelu `production` z W&B (artefakt `iranian-churn-model`)
+do `data/06_models/packages/ag_gbm` (uzasadnienie: ADR-3).
+
+```bash
+docker build -f docker/api.Dockerfile -t asi-api:s4 .
+
+docker run -d --name asi-api -p 8000:8000 \
+  --memory 512m --memory-swap 512m \
+  -e PORT=8000 \
+  -e API_KEY="$API_KEY" \
+  -e PERSISTENCE_MODE=sql \
+  -e DATABASE_URL=sqlite:////var/lib/asi/predictions.db \
+  -v asi-api-data:/var/lib/asi \
+  asi-api:s4
+
+API_KEY="$API_KEY" python scripts/smoke_api.py --container asi-api
+```
+
+Wynik pomiaru (22.12.2026): usługa z wczytanym modelem zajmuje ok. 177 MiB; z limitem
+512 MB działa i przechodzi smoke, z limitem 128 MB kontener jest zabijany przy starcie
+(`OOMKilled`, kod 137). Rekordy w SQLite na wolumenie `asi-api-data` przetrwały usunięcie
+i ponowne uruchomienie kontenera.

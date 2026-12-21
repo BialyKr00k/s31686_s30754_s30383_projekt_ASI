@@ -1,0 +1,13 @@
+# Do obrazu trafia tylko to, co jawnie wymienione poniżej.
+*
+!constraints.txt
+!requirements/api.txt
+!pyproject.toml
+!README.md
+!src
+!data/06_models/packages/ag_gbm
+
+# Kopia danych treningowych AutoGluona: niepotrzebna do predykcji.
+data/06_models/packages/ag_gbm/model/utils/data
+**/__pycache__
+**/*.pyc
